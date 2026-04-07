@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>EV vs ICE vs HEV Economic Calculator (Dark Mode)</title>
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Prompt', 'sans-serif'] },
+                    colors: {
+                        ice: '#fb923c', // Orange-400 (Adjusted for Dark mode)
+                        hev: '#34d399', // Emerald-400 (Adjusted for Dark mode)
+                        ev: '#60a5fa',  // Blue-400 (Adjusted for Dark mode)
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        body { 
+            background-color: #0f172a; /* Slate-900 */
+            color: #f8fafc; /* Slate-50 */
+        }
+        .animate-fade-in { animation: fadeIn 0.4s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        /* Custom Scrollbar for Dark Mode */
+        .custom-scrollbar::-webkit-scrollbar { height: 6px; width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #1e293b; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #64748b; }
+        
+        /* Input Range Styling for Dark Mode */
+        input[type=range] { accent-color: #3b82f6; }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-200">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+
+        function App() {
+            // --- States ---
+            const [activeTab, setActiveTab] = useState('calculator');
+            
+            // General Usage
+            const [years, setYears] = useState(7);
+            const [usagePerYear, setUsagePerYear] = useState(20000);
+
+            // ICE (รถน้ำมัน)
+            const [icePrice, setIcePrice] = useState(1000000);
+            const [iceConsumption, setIceConsumption] = useState(15);
+            const [fuelPrice, setFuelPrice] = useState(40);
+            const [iceMaintenanceYearly, setIceMaintenanceYearly] = useState(10000);
+            const [iceInsuranceYearly, setInsuranceYearlyICE] = useState(20000);
+            const [iceTaxYearly, setTaxYearlyICE] = useState(2000);
+
+            // HEV (รถไฮบริด)
+            const [hevPrice, setHevPrice] = useState(1100000);
+            const [hevConsumption, setHevConsumption] = useState(22);
+            const [hevMaintenanceYearly, setHevMaintenanceYearly] = useState(12000);
+            const [hevInsuranceYearly, setInsuranceYearlyHEV] = useState(22000);
+            const [hevTaxYearly, setTaxYearlyHEV] = useState(2000);
+
+            // EV (รถไฟฟ้า)
+            const [evPrice, setEvPrice] = useState(1200000);
+            const [evConsumption, setEvConsumption] = useState(6.5);
+            const [evElecPriceHome, setEvElecPriceHome] = useState(4.5);
+            const [evElecPriceStation, setEvElecPriceStation] = useState(7.5);
+            const [chargeHomePct, setChargeHomePct] = useState(80);
+            const [evMaintenanceYearly, setEvMaintenanceYearly] = useState(6000);
+            const [evInsuranceYearly, setInsuranceYearlyEV] = useState(28000);
+            const [evTaxYearly, setTaxYearlyEV] = useState(500);
+
+            // Warranty (การรับประกัน)
+            const [iceWarrantyYears, setIceWarrantyYears] = useState(3);
+            const [iceWarrantyKm, setIceWarrantyKm] = useState(100000);
+            
+            const [hevWarrantyYears, setHevWarrantyYears] = useState(10);
+            const [hevWarrantyKm, setHevWarrantyKm] = useState(150000);
+            const [hevBatteryReplacementCost, setHevBatteryReplacementCost] = useState(100000);
+            
+            const [evWarrantyYears, setEvWarrantyYears] = useState(8);
+            const [evWarrantyKm, setEvWarrantyKm] = useState(160000);
+            const [evBatteryReplacementCost, setEvBatteryReplacementCost] = useState(400000);
+
+            // Financing (สินเชื่อ)
+            const [downPaymentPct, setDownPaymentPct] = useState(20);
+            const [loanTerm, setLoanTerm] = useState(5);
+            const [iceInterestRate, setIceInterestRate] = useState(2.50);
+            const [hevInterestRate, setHevInterestRate] = useState(2.30);
+            const [evInterestRate, setEvInterestRate] = useState(1.99);
+
+            // --- Calculations ---
+            const costs = useMemo(() => {
+                const iceEnergyCostPerYear = (usagePerYear / iceConsumption) * fuelPrice;
+                const hevEnergyCostPerYear = (usagePerYear / hevConsumption) * fuelPrice;
+                const avgElecPrice = (evElecPriceHome * (chargeHomePct / 100)) + (evElecPriceStation * (1 - (chargeHomePct / 100)));
+                const evEnergyCostPerYear = (usagePerYear / evConsumption) * avgElecPrice;
+
+                const iceFixedYearly = iceMaintenanceYearly + iceInsuranceYearly + iceTaxYearly;
+                const hevFixedYearly = hevMaintenanceYearly + hevInsuranceYearly + hevTaxYearly;
+                const evFixedYearly = evMaintenanceYearly + evInsuranceYearly + evTaxYearly;
+
+                const iceTotalEnergy = iceEnergyCostPerYear * years;
+                const hevTotalEnergy = hevEnergyCostPerYear * years;
+                const evTotalEnergy = evEnergyCostPerYear * years;
+
+                const iceTotalFixed = iceFixedYearly * years;
+                const hevTotalFixed = hevFixedYearly * years;
+                const evTotalFixed = evFixedYearly * years;
+
+                const hevBatteryCost = (years >= hevWarrantyYears || (years * usagePerYear) >= hevWarrantyKm) ? hevBatteryReplacementCost : 0;
+                const evBatteryCost = (years >= evWarrantyYears || (years * usagePerYear) >= evWarrantyKm) ? evBatteryReplacementCost : 0;
+
+                const calculateLoan = (price, downPct, rate, termYears) => {
+                    const downPaymentAmount = price * (downPct / 100);
+                    const financeAmount = price - downPaymentAmount;
+                    const totalInterest = financeAmount * (rate / 100) * termYears;
+                    const totalLoan = financeAmount + totalInterest;
+                    const monthlyInstallment = totalLoan / (termYears * 12);
+                    return { downPaymentAmount, financeAmount, totalInterest, monthlyInstallment };
+                };
+
+                const iceLoan = calculateLoan(icePrice, downPaymentPct, iceInterestRate, loanTerm);
+                const hevLoan = calculateLoan(hevPrice, downPaymentPct, hevInterestRate, loanTerm);
+                const evLoan = calculateLoan(evPrice, downPaymentPct, evInterestRate, loanTerm);
+
+                const iceMonthlyExpense = iceLoan.monthlyInstallment + (iceEnergyCostPerYear / 12) + (iceFixedYearly / 12);
+                const hevMonthlyExpense = hevLoan.monthlyInstallment + (hevEnergyCostPerYear / 12) + (hevFixedYearly / 12);
+                const evMonthlyExpense = evLoan.monthlyInstallment + (evEnergyCostPerYear / 12) + (evFixedYearly / 12);
+
+                const iceGrandTotal = icePrice + iceLoan.totalInterest + iceTotalEnergy + iceTotalFixed;
+                const hevGrandTotal = hevPrice + hevLoan.totalInterest + hevTotalEnergy + hevTotalFixed + hevBatteryCost;
+                const evGrandTotal = evPrice + evLoan.totalInterest + evTotalEnergy + evTotalFixed + evBatteryCost;
+
+                const chartData = [];
+                for (let i = 0; i <= years; i++) {
+                    const currentHevBatteryCost = (i > 0 && (i >= hevWarrantyYears || (i * usagePerYear) >= hevWarrantyKm)) ? hevBatteryReplacementCost : 0;
+                    const currentEvBatteryCost = (i > 0 && (i >= evWarrantyYears || (i * usagePerYear) >= evWarrantyKm)) ? evBatteryReplacementCost : 0;
+                    
+                    const getInterestToDate = (loan, currentYear) => {
+                        return currentYear >= loanTerm ? loan.totalInterest : (loan.totalInterest / loanTerm) * currentYear;
+                    };
+
+                    chartData.push({
+                        year: i,
+                        iceTotal: icePrice + getInterestToDate(iceLoan, i) + (iceEnergyCostPerYear * i) + (iceFixedYearly * i),
+                        hevTotal: hevPrice + getInterestToDate(hevLoan, i) + (hevEnergyCostPerYear * i) + (hevFixedYearly * i) + currentHevBatteryCost,
+                        evTotal: evPrice + getInterestToDate(evLoan, i) + (evEnergyCostPerYear * i) + (evFixedYearly * i) + currentEvBatteryCost
+                    });
+                }
+
+                return {
+                    avgElecPrice,
+                    yearly: { iceEnergy: iceEnergyCostPerYear, hevEnergy: hevEnergyCostPerYear, evEnergy: evEnergyCostPerYear, iceFixed: iceFixedYearly, hevFixed: hevFixedYearly, evFixed: evFixedYearly },
+                    total: { iceEnergy: iceTotalEnergy, hevEnergy: hevTotalEnergy, evEnergy: evTotalEnergy, iceFixed: iceTotalFixed, hevFixed: hevTotalFixed, evFixed: evTotalFixed, hevBattery: hevBatteryCost, evBattery: evBatteryCost, iceGrand: iceGrandTotal, hevGrand: hevGrandTotal, evGrand: evGrandTotal },
+                    loan: { ice: iceLoan, hev: hevLoan, ev: evLoan },
+                    monthly: { ice: iceMonthlyExpense, hev: hevMonthlyExpense, ev: evMonthlyExpense },
+                    chartData
+                };
+            }, [years, usagePerYear, icePrice, iceConsumption, fuelPrice, iceMaintenanceYearly, iceInsuranceYearly, iceTaxYearly, iceInterestRate, hevPrice, hevConsumption, hevMaintenanceYearly, hevInsuranceYearly, hevTaxYearly, hevWarrantyYears, hevWarrantyKm, hevBatteryReplacementCost, hevInterestRate, evPrice, evConsumption, evElecPriceHome, evElecPriceStation, chargeHomePct, evMaintenanceYearly, evInsuranceYearly, evTaxYearly, evWarrantyYears, evWarrantyKm, evBatteryReplacementCost, evInterestRate, downPaymentPct, loanTerm]);
+
+            const formatMoney = (num) => {
+                return num.toLocaleString('th-TH', { maximumFractionDigits: 0 });
+            };
+
+            // --- Components ---
+            const InputGroup = ({ label, value, onChange, unit, icon, colorClass = "text-slate-300" }) => (
+                <div className="mb-4">
+                    <label className={`block text-sm font-medium mb-1 ${colorClass}`}>
+                        {icon && <i className={`fas ${icon} mr-1.5 opacity-70`}></i>}
+                        {label}
+                    </label>
+                    <div className="relative">
+                        <input
+                            type="number"
+                            className="w-full pl-3 pr-12 py-2 bg-slate-900 border border-slate-700 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all text-white placeholder-slate-500"
+                            value={value}
+                            onChange={(e) => onChange(Number(e.target.value))}
+                        />
+                        <span className="absolute right-3 top-2 text-sm text-slate-400">{unit}</span>
+                    </div>
+                </div>
+            );
+
+            // --- Views ---
+            const renderCalculator = () => (
+                <div className="animate-fade-in space-y-6">
+                    {/* General Settings */}
+                    <div className="bg-slate-800 rounded-xl shadow-lg border border-slate-700 p-5 md:p-6">
+                        <h3 className="text-lg font-bold text-white mb-4 flex items-center">
+                            <i className="fas fa-sliders-h text-blue-400 mr-2"></i> ข้อมูลการใช้งานทั่วไป
+                        </h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div className="bg-slate-900/50 p-4 rounded-lg border border-slate-700/50">
+                                <label className="block text-sm font-medium text-slate-300 mb-2">ระยะเวลาครอบครองรถ</label>
+                                <div className="flex items-center gap-3">
+                                    <input type="range" min="1" max="15" value={years} onChange={(e) => setYears(Number(e.target.value))} className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer" />
+                                    <span className="bg-slate-800 border border-slate-600 px-3 py-1 rounded text-white font-semibold min-w-[4rem] text-center">{years} ปี</span>
+                                </div>
+                            </div>
+                            <div className="bg-slate-900/50 p-4 rounded-lg border border-slate-700/50">
+                                <label className="block text-sm font-medium text-slate-300 mb-2">ระยะทางวิ่งต่อปีเฉลี่ย</label>
+                                <div className="flex items-center gap-3">
+                                    <input type="range" min="5000" max="60000" step="1000" value={usagePerYear} onChange={(e) => setUsagePerYear(Number(e.target.value))} className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer" />
+                                    <span className="bg-slate-800 border border-slate-600 px-3 py-1 rounded text-white font-semibold min-w-[6rem] text-center">{formatMoney(usagePerYear)} กม.</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Financing Settings */}
+                    <div className="bg-slate-800 rounded-xl shadow-lg border border-slate-700 p-5 md:p-6">
+                        <h3 className="text-lg font-bold text-white mb-4 flex items-center">
+                            <i className="fas fa-money-check-alt text-emerald-400 mr-2"></i> ข้อมูลสินเชื่อและผ่อนชำระ (ตั้งดาวน์ 100% หากซื้อสด)
+                        </h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div className="bg-slate-900/50 p-4 rounded-lg border border-slate-700/50">
+                                <label className="block text-sm font-medium text-slate-300 mb-2">เงินดาวน์ (%)</label>
+                                <div className="flex items-center gap-3">
+                                    <input type="range" min="0" max="100" step="5" value={downPaymentPct} onChange={(e) => setDownPaymentPct(Number(e.target.value))} className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer" />
+                                    <span className="bg-slate-800 border border-slate-600 px-3 py-1 rounded text-white font-semibold min-w-[4rem] text-center">{downPaymentPct}%</span>
+                                </div>
+                            </div>
+                            <div className="bg-slate-900/50 p-4 rounded-lg border border-slate-700/50">
+                                <label className="block text-sm font-medium text-slate-300 mb-2">ระยะเวลาผ่อน (ปี)</label>
+                                <select 
+                                    className="w-full pl-3 pr-10 py-2 bg-slate-900 border border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-white"
+                                    value={loanTerm}
+                                    onChange={(e) => setLoanTerm(Number(e.target.value))}
+                                >
+                                    <option value={4}>4 ปี (48 งวด)</option>
+                                    <option value={5}>5 ปี (60 งวด)</option>
+                                    <option value={6}>6 ปี (72 งวด)</option>
+                                    <option value={7}>7 ปี (84 งวด)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Energy & Charging Rates */}
+                    <div className="bg-slate-800 rounded-xl shadow-lg border border-slate-700 p-5 md:p-6">
+                        <h3 className="text-lg font-bold text-white mb-4 flex items-center">
+                            <i className="fas fa-gas-pump text-purple-400 mr-2"></i> ข้อมูลราคาพลังงาน
+                        </h3>
+                        
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            {/* Fuel */}
+                            <div className="col-span-1 border-b lg:border-b-0 lg:border-r border-slate-700 pb-6 lg:pb-0 lg:pr-6">
+                                <h4 className="font-semibold text-ice mb-3"><i className="fas fa-oil-can mr-1"></i> น้ำมันเชื้อเพลิง</h4>
+                                <InputGroup label="ราคาน้ำมัน" value={fuelPrice} onChange={setFuelPrice} unit="บ./ลิตร" />
+                            </div>
+
+                            {/* EV Electricity Settings */}
+                            <div className="col-span-1 lg:col-span-2">
+                                <h4 className="font-semibold text-ev mb-3"><i className="fas fa-plug mr-1"></i> อัตราค่าชาร์จไฟฟ้า (EV)</h4>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <InputGroup label="ค่าไฟบ้าน (Home)" value={evElecPriceHome} onChange={setEvElecPriceHome} unit="บ./kWh" />
+                                    <InputGroup label="ค่าไฟสถานี (Station)" value={evElecPriceStation} onChange={setEvElecPriceStation} unit="บ./kWh" />
+                                </div>
+                                <div className="mt-2 bg-blue-900/20 p-4 rounded-lg border border-blue-800/50">
+                                    <label className="block text-sm font-medium text-slate-300 mb-3">สัดส่วนการชาร์จ (บ้าน vs สถานี)</label>
+                                    <div className="flex items-center gap-4">
+                                        <div className="flex-1">
+                                            <input type="range" min="0" max="100" value={chargeHomePct} onChange={(e) => setChargeHomePct(Number(e.target.value))} className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer" />
+                                        </div>
+                                        <div className="flex flex-col text-xs text-right whitespace-nowrap min-w-[120px]">
+                                            <span className="font-semibold text-blue-400">บ้าน: {chargeHomePct}%</span>
+                                            <span className="text-slate-400">สถานี: {100 - chargeHomePct}%</span>
+                                        </div>
+                                    </div>
+                                    <p className="text-xs text-slate-400 mt-4 pt-3 border-t border-blue-800/50">
+                                        <i className="fas fa-info-circle text-blue-400"></i> ต้นทุนค่าไฟฟ้าเฉลี่ยของคุณ: <b className="text-white">{costs.avgElecPrice.toFixed(2)} บาท/kWh</b>
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Vehicles Specific Inputs */}
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        {/* ICE */}
+                        <div className="bg-slate-800 rounded-xl shadow-lg border border-slate-700 p-5 md:p-6 border-t-4 border-t-ice relative overflow-hidden">
+                            <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none"><i className="fas fa-car text-8xl"></i></div>
+                            <h3 className="text-lg font-bold text-white mb-4 flex items-center relative z-10">
+                                <span className="bg-orange-500/20 text-ice p-1.5 rounded-lg mr-2"><i className="fas fa-car"></i></span> รถน้ำมัน (ICE)
+                            </h3>
+                            <div className="relative z-10">
+                                <InputGroup label="ราคารถยนต์" value={icePrice} onChange={setIcePrice} unit="บาท" />
+                                <InputGroup label="อัตรากินน้ำมัน" value={iceConsumption} onChange={setIceConsumption} unit="กม./ลิตร" />
+                                <InputGroup label="ดอกเบี้ยไฟแนนซ์" value={iceInterestRate} onChange={setIceInterestRate} unit="%/ปี" />
+                                <div className="border-t border-slate-700 my-4 pt-4">
+                                    <p className="text-sm font-semibold text-slate-400 mb-3">ค่าใช้จ่ายรายปีเฉลี่ย</p>
+                                    <InputGroup label="ค่าบำรุงรักษา" value={iceMaintenanceYearly} onChange={setIceMaintenanceYearly} unit="บ./ปี" />
+                                    <InputGroup label="ค่าประกันภัย" value={iceInsuranceYearly} onChange={setInsuranceYearlyICE} unit="บ./ปี" />
+                                    <InputGroup label="ค่าภาษี/พรบ." value={iceTaxYearly} onChange={setTaxYearlyICE} unit="บ./ปี" />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* HEV */}
+                        <div className="bg-slate-800 rounded-xl shadow-lg border border-slate-700 p-5 md:p-6 border-t-4 border-t-hev relative overflow-hidden">
+                            <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none"><i className="fas fa-leaf text-8xl"></i></div>
+                            <h3 className="text-lg font-bold text-white mb-4 flex items-center relative z-10">
+                                <span className="bg-emerald-500/20 text-hev p-1.5 rounded-lg mr-2"><i className="fas fa-leaf"></i></span> รถไฮบริด (HEV)
+                            </h3>
+                            <div className="relative z-10">
+                                <InputGroup label="ราคารถยนต์" value={hevPrice} onChange={setHevPrice} unit="บาท" />
+                                <InputGroup label="อัตรากินน้ำมัน" value={hevConsumption} onChange={setHevConsumption} unit="กม./ลิตร" />
+                                <InputGroup label="ดอกเบี้ยไฟแนนซ์" value={hevInterestRate} onChange={setHevInterestRate} unit="%/ปี" />
+                                <div className="border-t border-slate-700 my-4 pt-4">
+                                    <p className="text-sm font-semibold text-slate-400 mb-3">ค่าใช้จ่ายรายปีเฉลี่ย</p>
+                                    <InputGroup label="ค่าบำรุงรักษา" value={hevMaintenanceYearly} onChange={setHevMaintenanceYearly} unit="บ./ปี" />
+                                    <InputGroup label="ค่าประกันภัย" value={hevInsuranceYearly} onChange={setInsuranceYearlyHEV} unit="บ./ปี" />
+                                    <InputGroup label="ค่าภาษี/พรบ." value={hevTaxYearly} onChange={setTaxYearlyHEV} unit="บ./ปี" />
+                                </div>
+                                <div className="border-t border-slate-700 mt-2 pt-4">
+                                    <p className="text-sm font-semibold text-slate-400 mb-3">ค่าใช้จ่ายระยะยาว</p>
+                                    <InputGroup label="ค่าเปลี่ยนแบต (หลังหมดประกัน)" value={hevBatteryReplacementCost} onChange={setHevBatteryReplacementCost} unit="บาท" />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* EV */}
+                        <div className="bg-slate-800 rounded-xl shadow-lg border border-slate-700 p-5 md:p-6 border-t-4 border-t-ev relative overflow-hidden">
+                            <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none"><i className="fas fa-bolt text-8xl"></i></div>
+                            <h3 className="text-lg font-bold text-white mb-4 flex items-center relative z-10">
+                                <span className="bg-blue-500/20 text-ev p-1.5 rounded-lg mr-2"><i className="fas fa-bolt"></i></span> รถไฟฟ้า (EV)
+                            </h3>
+                            <div className="relative z-10">
+                                <InputGroup label="ราคารถยนต์" value={evPrice} onChange={setEvPrice} unit="บาท" />
+                                <InputGroup label="อัตราการใช้พลังงาน" value={evConsumption} onChange={setEvConsumption} unit="กม./kWh" />
+                                <InputGroup label="ดอกเบี้ยไฟแนนซ์" value={evInterestRate} onChange={setEvInterestRate} unit="%/ปี" />
+                                <div className="border-t border-slate-700 my-4 pt-4">
+                                    <p className="text-sm font-semibold text-slate-400 mb-3">ค่าใช้จ่ายรายปีเฉลี่ย</p>
+                                    <InputGroup label="ค่าบำรุงรักษา" value={evMaintenanceYearly} onChange={setEvMaintenanceYearly} unit="บ./ปี" />
+                                    <InputGroup label="ค่าประกันภัย" value={evInsuranceYearly} onChange={setInsuranceYearlyEV} unit="บ./ปี" />
+                                    <InputGroup label="ค่าภาษี/พรบ." value={evTaxYearly} onChange={setTaxYearlyEV} unit="บ./ปี" />
+                                </div>
+                                <div className="border-t border-slate-700 mt-2 pt-4">
+                                    <p className="text-sm font-semibold text-slate-400 mb-3">ค่าใช้จ่ายระยะยาว</p>
+                                    <InputGroup label="ค่าเปลี่ยนแบต (หลังหมดประกัน)" value={evBatteryReplacementCost} onChange={setEvBatteryReplacementCost} unit="บาท" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div className="flex justify-center pt-6">
+                        <button 
+                            onClick={() => { window.scrollTo({ top: 0, behavior: 'smooth' }); setActiveTab('results'); }}
+                            className="bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3 px-8 rounded-full shadow-lg shadow-blue-900/50 transition-all transform hover:-translate-y-1 flex items-center"
+                        >
+                            <i className="fas fa-chart-pie mr-2"></i> ดูผลลัพธ์การเปรียบเทียบ
+                        </button>
+                    </div>
+                </div>
+            );
+
+            // Chart Drawing Helper
+            const renderChart = () => {
+                const data = costs.chartData;
+                const maxVal = Math.max(...data.map(d => Math.max(d.iceTotal, d.hevTotal, d.evTotal)));
+                const w = 800;
+                const h = 300;
+                const p = { top: 20, right: 20, bottom: 40, left: 80 };
+                const innerW = w - p.left - p.right;
+                const innerH = h - p.top - p.bottom;
+
+                const getX = (year) => p.left + (year / years) * innerW;
+                const getY = (val) => p.top + innerH - (val / maxVal) * innerH;
+
+                const icePoints = data.map(d => `${getX(d.year)},${getY(d.iceTotal)}`).join(' ');
+                const hevPoints = data.map(d => `${getX(d.year)},${getY(d.hevTotal)}`).join(' ');
+                const evPoints = data.map(d => `${getX(d.year)},${getY(d.evTotal)}`).join(' ');
+
+                const yTicks = [0, maxVal * 0.25, maxVal * 0.5, maxVal * 0.75, maxVal];
+
+                return (
+                    <div className="w-full overflow-x-auto bg-slate-800 p-4 rounded-xl shadow-lg border border-slate-700">
+                        <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-auto min-w-[600px]">
+                            {/* Grid Lines & Y Axis */}
+                            {yTicks.map((val, i) => (
+                                <g key={`y-${i}`}>
+                                    <line x1={p.left} y1={getY(val)} x2={w - p.right} y2={getY(val)} stroke="#334155" strokeDasharray="4" />
+                                    <text x={p.left - 10} y={getY(val) + 4} textAnchor="end" fontSize="12" fill="#94a3b8">
+                                        {(val / 1000000).toFixed(1)}M
+                                    </text>
+                                </g>
+                            ))}
+                            {/* X Axis */}
+                            <line x1={p.left} y1={h - p.bottom} x2={w - p.right} y2={h - p.bottom} stroke="#475569" strokeWidth="2" />
+                            {data.map(d => (
+                                <g key={`x-${d.year}`}>
+                                    <text x={getX(d.year)} y={h - p.bottom + 20} textAnchor="middle" fontSize="12" fill="#94a3b8">ปีที่ {d.year}</text>
+                                </g>
+                            ))}
+
+                            {/* Lines */}
+                            <polyline points={icePoints} fill="none" stroke="#fb923c" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+                            <polyline points={hevPoints} fill="none" stroke="#34d399" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+                            <polyline points={evPoints} fill="none" stroke="#60a5fa" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+
+                            {/* Dots */}
+                            {data.map(d => (
+                                <g key={`dots-${d.year}`}>
+                                    <circle cx={getX(d.year)} cy={getY(d.iceTotal)} r="5" fill="#1e293b" stroke="#fb923c" strokeWidth="2.5" />
+                                    <circle cx={getX(d.year)} cy={getY(d.hevTotal)} r="5" fill="#1e293b" stroke="#34d399" strokeWidth="2.5" />
+                                    <circle cx={getX(d.year)} cy={getY(d.evTotal)} r="5" fill="#1e293b" stroke="#60a5fa" strokeWidth="2.5" />
+                                </g>
+                            ))}
+                        </svg>
+                        
+                        {/* Legend */}
+                        <div className="flex justify-center gap-6 mt-6">
+                            <div className="flex items-center text-sm font-medium text-slate-300"><span className="w-4 h-4 rounded-full bg-ice mr-2"></span> รถน้ำมัน (ICE)</div>
+                            <div className="flex items-center text-sm font-medium text-slate-300"><span className="w-4 h-4 rounded-full bg-hev mr-2"></span> รถไฮบริด (HEV)</div>
+                            <div className="flex items-center text-sm font-medium text-slate-300"><span className="w-4 h-4 rounded-full bg-ev mr-2"></span> รถไฟฟ้า (EV)</div>
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderResults = () => {
+                const resultBoxes = [
+                    { title: 'รถน้ำมัน (ICE)', color: 'text-ice', bg: 'bg-orange-900/10', border: 'border-orange-500/20', grandTotal: costs.total.iceGrand, car: icePrice, energy: costs.total.iceEnergy, fixed: costs.total.iceFixed, batteryCost: 0, loan: costs.loan.ice, monthlyExpense: costs.monthly.ice },
+                    { title: 'รถไฮบริด (HEV)', color: 'text-hev', bg: 'bg-emerald-900/10', border: 'border-emerald-500/20', grandTotal: costs.total.hevGrand, car: hevPrice, energy: costs.total.hevEnergy, fixed: costs.total.hevFixed, batteryCost: costs.total.hevBattery, loan: costs.loan.hev, monthlyExpense: costs.monthly.hev },
+                    { title: 'รถไฟฟ้า (EV)', color: 'text-ev', bg: 'bg-blue-900/10', border: 'border-blue-500/20', grandTotal: costs.total.evGrand, car: evPrice, energy: costs.total.evEnergy, fixed: costs.total.evFixed, batteryCost: costs.total.evBattery, loan: costs.loan.ev, monthlyExpense: costs.monthly.ev }
+                ];
+
+                // Sort to find winner
+                const sorted = [...resultBoxes].sort((a, b) => a.grandTotal - b.grandTotal);
+                const winner = sorted[0];
+
+                return (
+                    <div className="animate-fade-in space-y-8">
+                        {/* Summary Banner */}
+                        <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 border border-slate-700 rounded-2xl p-6 text-white shadow-xl text-center relative overflow-hidden">
+                            <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-blue-500 via-emerald-500 to-orange-500"></div>
+                            <h2 className="text-xl md:text-2xl font-light mb-2">สรุปค่าใช้จ่ายรวมในระยะเวลา <span className="font-bold text-yellow-400">{years} ปี</span></h2>
+                            <p className="text-slate-400 mb-6">(ระยะทางสะสม {formatMoney(usagePerYear * years)} กม.)</p>
+                            <div className="inline-block bg-slate-900/60 backdrop-blur-md rounded-xl px-8 py-4 border border-slate-600 shadow-inner">
+                                <p className="text-sm text-slate-300 mb-1">ตัวเลือกที่คุ้มค่าที่สุดคือ</p>
+                                <p className="text-3xl font-bold text-yellow-400">{winner.title}</p>
+                            </div>
+                        </div>
+
+                        {/* Total Cost Cards */}
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            {resultBoxes.map((box, idx) => (
+                                <div key={idx} className={`rounded-xl shadow-lg border p-5 ${box.bg} ${box.border} relative overflow-hidden transition-all hover:scale-[1.02]`}>
+                                    {winner.title === box.title && (
+                                        <div className="absolute top-0 right-0 bg-yellow-500 text-yellow-950 text-xs font-bold px-4 py-1.5 rounded-bl-lg shadow-md z-10">คุ้มค่าสุด</div>
+                                    )}
+                                    <h3 className={`text-xl font-bold ${box.color} mb-4`}>{box.title}</h3>
+                                    <div className="mb-5">
+                                        <p className="text-sm text-slate-400 mb-1">รวมค่าใช้จ่ายทั้งหมด (บาท)</p>
+                                        <p className="text-3xl font-bold text-white tracking-tight">{formatMoney(box.grandTotal)}</p>
+                                    </div>
+                                    <div className="space-y-3 border-t border-slate-700/60 pt-5">
+                                        <div className="bg-slate-900/60 rounded-lg p-4 mb-4 border border-slate-700/80 shadow-inner">
+                                            <p className="text-xs font-medium text-slate-400 mb-2">ประเมินรายจ่ายต่อเดือน (ช่วงผ่อน {loanTerm} ปี)</p>
+                                            <div className="flex justify-between items-baseline mb-2">
+                                                <span className="text-2xl font-bold text-white">{formatMoney(box.monthlyExpense)}</span>
+                                                <span className="text-sm font-normal text-slate-500">บ./ด.</span>
+                                            </div>
+                                            <div className="flex justify-between text-xs mt-2 text-slate-400 border-t border-slate-700/50 pt-2">
+                                                <span>ค่างวด: {formatMoney(box.loan.monthlyInstallment)}</span>
+                                                <span>ค่าใช้รถ: {formatMoney(box.monthlyExpense - box.loan.monthlyInstallment)}</span>
+                                            </div>
+                                        </div>
+                                        <div className="flex justify-between text-sm">
+                                            <span className="text-slate-400">ราคารถ:</span>
+                                            <span className="font-medium text-slate-200">{formatMoney(box.car)}</span>
+                                        </div>
+                                        {box.loan.totalInterest > 0 && (
+                                            <div className="flex justify-between text-sm">
+                                                <span className="text-slate-400">ดอกเบี้ยไฟแนนซ์รวม:</span>
+                                                <span className="font-medium text-slate-300">{formatMoney(box.loan.totalInterest)}</span>
+                                            </div>
+                                        )}
+                                        <div className="flex justify-between text-sm">
+                                            <span className="text-slate-400">ค่าพลังงานสะสม:</span>
+                                            <span className="font-medium text-red-400">{formatMoney(box.energy)}</span>
+                                        </div>
+                                        <div className="flex justify-between text-sm">
+                                            <span className="text-slate-400">ค่าบำรุง/ประกันสะสม:</span>
+                                            <span className="font-medium text-orange-400">{formatMoney(box.fixed)}</span>
+                                        </div>
+                                        {box.batteryCost > 0 && (
+                                            <div className="flex justify-between text-sm">
+                                                <span className="text-slate-400">ค่าเปลี่ยนแบตเตอรี่:</span>
+                                                <span className="font-medium text-red-500">{formatMoney(box.batteryCost)}</span>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* Chart */}
+                        <div className="bg-slate-800/50 p-6 rounded-2xl border border-slate-700/50">
+                            <h3 className="text-xl font-bold text-white mb-6 flex items-center">
+                                <i className="fas fa-chart-line text-blue-400 mr-3"></i> กราฟเปรียบเทียบต้นทุนสะสม (TCO)
+                            </h3>
+                            {renderChart()}
+                        </div>
+                    </div>
+                );
+            };
+
+            // --- Reference Tab (ข้อมูลอ้างอิง) ---
+            const renderReference = () => (
+                <div className="animate-fade-in space-y-8">
+                    <div className="bg-slate-800 rounded-xl shadow-lg border border-slate-700 p-5 md:p-6">
+                        <h3 className="text-xl font-bold text-white mb-6 flex items-center border-b border-slate-700 pb-4">
+                            <i className="fas fa-book-open text-blue-400 mr-3"></i> ตารางข้อมูลอ้างอิงและสมมติฐาน
+                        </h3>
+                        
+                        <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
+                            
+                            {/* ตารางอัตราค่าชาร์จไฟฟ้าและพลังงาน */}
+                            <div className="overflow-x-auto custom-scrollbar bg-slate-900/30 rounded-xl p-4 border border-slate-700/50">
+                                <h4 className="font-semibold text-slate-200 mb-4 border-l-4 border-blue-500 pl-3">อัตราค่าพลังงานและสัดส่วนการชาร์จ</h4>
+                                <table className="w-full text-sm text-left text-slate-300 border-collapse">
+                                    <thead className="bg-slate-900/80 text-slate-300">
+                                        <tr>
+                                            <th className="border border-slate-700 px-4 py-3 font-medium rounded-tl-lg">รายการ</th>
+                                            <th className="border border-slate-700 px-4 py-3 font-medium text-right">ค่าที่ตั้งไว้</th>
+                                            <th className="border border-slate-700 px-4 py-3 font-medium rounded-tr-lg">หน่วย</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-700/50">
+                                        <tr className="hover:bg-slate-700/50 transition-colors">
+                                            <td className="border border-slate-700 px-4 py-3">ราคาน้ำมันเชื้อเพลิง</td>
+                                            <td className="border border-slate-700 px-4 py-3 text-right font-medium text-white">{fuelPrice.toFixed(2)}</td>
+                                            <td className="border border-slate-700 px-4 py-3">บาท/ลิตร</td>
+                                        </tr>
+                                        <tr className="bg-slate-800/50 hover:bg-slate-700/50 transition-colors">
+                                            <td className="border border-slate-700 px-4 py-3">อัตราค่าไฟฟ้า (ชาร์จบ้าน)</td>
+                                            <td className="border border-slate-700 px-4 py-3 text-right font-medium text-white">{evElecPriceHome.toFixed(2)}</td>
+                                            <td className="border border-slate-700 px-4 py-3">บาท/kWh</td>
+                                        </tr>
+                                        <tr className="hover:bg-slate-700/50 transition-colors">
+                                            <td className="border border-slate-700 px-4 py-3">อัตราค่าไฟฟ้า (สถานีชาร์จ)</td>
+                                            <td className="border border-slate-700 px-4 py-3 text-right font-medium text-white">{evElecPriceStation.toFixed(2)}</td>
+                                            <td className="border border-slate-700 px-4 py-3">บาท/kWh</td>
+                                        </tr>
+                                        <tr className="bg-slate-800/50 hover:bg-slate-700/50 transition-colors">
+                                            <td className="border border-slate-700 px-4 py-3">สัดส่วนการชาร์จ (บ้าน : สถานี)</td>
+                                            <td className="border border-slate-700 px-4 py-3 text-right font-medium text-white">{chargeHomePct} : {100 - chargeHomePct}</td>
+                                            <td className="border border-slate-700 px-4 py-3">%</td>
+                                        </tr>
+                                        <tr className="bg-blue-900/30">
+                                            <td className="border border-slate-700 px-4 py-3 font-semibold text-blue-300">ต้นทุนค่าไฟเฉลี่ยรวม (นำไปใช้คำนวณ)</td>
+                                            <td className="border border-slate-700 px-4 py-3 text-right font-bold text-blue-300">
+                                                {costs.avgElecPrice.toFixed(2)}
+                                            </td>
+                                            <td className="border border-slate-700 px-4 py-3 font-semibold text-blue-300">บาท/kWh</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            {/* ตารางการรับประกันรถยนต์ */}
+                            <div className="overflow-x-auto custom-scrollbar bg-slate-900/30 rounded-xl p-4 border border-slate-700/50">
+                                <h4 className="font-semibold text-slate-200 mb-4 border-l-4 border-emerald-500 pl-3">การรับประกันรถยนต์ / แบตเตอรี่</h4>
+                                <table className="w-full text-sm text-left text-slate-300 border-collapse">
+                                    <thead className="bg-slate-900/80 text-slate-300">
+                                        <tr>
+                                            <th className="border border-slate-700 px-4 py-3 font-medium rounded-tl-lg">ประเภทรถ</th>
+                                            <th className="border border-slate-700 px-4 py-3 font-medium text-center">ระยะเวลา (ปี)</th>
+                                            <th className="border border-slate-700 px-4 py-3 font-medium text-right">ระยะทาง (กม.)</th>
+                                            <th className="border border-slate-700 px-4 py-3 font-medium text-right rounded-tr-lg">ค่าเปลี่ยนแบตฯ (บาท)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-700/50">
+                                        <tr className="hover:bg-slate-700/50 transition-colors">
+                                            <td className="border border-slate-700 px-4 py-3 font-medium text-white">
+                                                <span className="inline-block w-2.5 h-2.5 rounded-full bg-ice mr-2"></span>รถน้ำมัน (ICE)
+                                            </td>
+                                            <td className="border border-slate-700 px-4 py-2 text-center">
+                                                <input type="number" min="1" max="10" className="w-16 text-center bg-slate-900 border border-slate-600 rounded p-1.5 focus:ring-1 focus:ring-orange-500 outline-none text-white transition-all" value={iceWarrantyYears} onChange={e => setIceWarrantyYears(Number(e.target.value))} />
+                                            </td>
+                                            <td className="border border-slate-700 px-4 py-2 text-right">
+                                                <input type="number" step="10000" className="w-24 text-right bg-slate-900 border border-slate-600 rounded p-1.5 focus:ring-1 focus:ring-orange-500 outline-none text-white transition-all" value={iceWarrantyKm} onChange={e => setIceWarrantyKm(Number(e.target.value))} />
+                                            </td>
+                                            <td className="border border-slate-700 px-4 py-2 text-right text-slate-500">-</td>
+                                        </tr>
+                                        <tr className="bg-slate-800/50 hover:bg-slate-700/50 transition-colors">
+                                            <td className="border border-slate-700 px-4 py-3 font-medium text-white">
+                                                <span className="inline-block w-2.5 h-2.5 rounded-full bg-hev mr-2"></span>รถไฮบริด (HEV) <span className="text-[10px] text-slate-400 font-normal block md:inline ml-0 md:ml-1">(ระบบไฮบริด)</span>
+                                            </td>
+                                            <td className="border border-slate-700 px-4 py-2 text-center">
+                                                <input type="number" min="1" max="15" className="w-16 text-center bg-slate-900 border border-slate-600 rounded p-1.5 focus:ring-1 focus:ring-emerald-500 outline-none text-white transition-all" value={hevWarrantyYears} onChange={e => setHevWarrantyYears(Number(e.target.value))} />
+                                            </td>
+                                            <td className="border border-slate-700 px-4 py-2 text-right">
+                                                <input type="number" step="10000" className="w-24 text-right bg-slate-900 border border-slate-600 rounded p-1.5 focus:ring-1 focus:ring-emerald-500 outline-none text-white transition-all" value={hevWarrantyKm} onChange={e => setHevWarrantyKm(Number(e.target.value))} />
+                                            </td>
+                                            <td className="border border-slate-700 px-4 py-2 text-right">
+                                                <input type="number" step="10000" className="w-24 text-right bg-slate-900 border border-slate-600 rounded p-1.5 focus:ring-1 focus:ring-emerald-500 outline-none text-white transition-all" value={hevBatteryReplacementCost} onChange={e => setHevBatteryReplacementCost(Number(e.target.value))} />
+                                            </td>
+                                        </tr>
+                                        <tr className="hover:bg-slate-700/50 transition-colors">
+                                            <td className="border border-slate-700 px-4 py-3 font-medium text-white">
+                                                <span className="inline-block w-2.5 h-2.5 rounded-full bg-ev mr-2"></span>รถไฟฟ้า (EV) <span className="text-[10px] text-slate-400 font-normal block md:inline ml-0 md:ml-1">(แบตเตอรี่)</span>
+                                            </td>
+                                            <td className="border border-slate-700 px-4 py-2 text-center">
+                                                <input type="number" min="1" max="15" className="w-16 text-center bg-slate-900 border border-slate-600 rounded p-1.5 focus:ring-1 focus:ring-blue-500 outline-none text-white transition-all" value={evWarrantyYears} onChange={e => setEvWarrantyYears(Number(e.target.value))} />
+                                            </td>
+                                            <td className="border border-slate-700 px-4 py-2 text-right">
+                                                <input type="number" step="10000" className="w-24 text-right bg-slate-900 border border-slate-600 rounded p-1.5 focus:ring-1 focus:ring-blue-500 outline-none text-white transition-all" value={evWarrantyKm} onChange={e => setEvWarrantyKm(Number(e.target.value))} />
+                                            </td>
+                                            <td className="border border-slate-700 px-4 py-2 text-right">
+                                                <input type="number" step="10000" className="w-24 text-right bg-slate-900 border border-slate-600 rounded p-1.5 focus:ring-1 focus:ring-blue-500 outline-none text-white transition-all" value={evBatteryReplacementCost} onChange={e => setEvBatteryReplacementCost(Number(e.target.value))} />
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                <div className="mt-4 text-xs text-slate-400 space-y-1.5">
+                                    <p><i className="fas fa-info-circle text-slate-500 mr-1"></i> ท่านสามารถพิมพ์แก้ไขตัวเลขในตารางเพื่อใช้เป็นข้อมูลอ้างอิงได้ทันที</p>
+                                    <p><i className="fas fa-exclamation-circle text-slate-500 mr-1"></i> ระบบจะนำค่าเปลี่ยนแบตเตอรี่ไปรวมในผลลัพธ์โดยอัตโนมัติ หากระยะเวลาหรือระยะทางถึงกำหนดที่ต้องเปลี่ยน</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* ตารางข้อมูลสินเชื่อและผ่อนชำระ */}
+                        <div className="mt-8 overflow-x-auto custom-scrollbar bg-slate-900/30 rounded-xl p-4 border border-slate-700/50">
+                            <h4 className="font-semibold text-slate-200 mb-4 border-l-4 border-indigo-500 pl-3">ข้อมูลสินเชื่อและภาระผ่อนชำระ (จำลองการจ่ายรายเดือนเพื่อประเมินความสามารถ)</h4>
+                            <table className="w-full text-sm text-left text-slate-300 border-collapse">
+                                <thead className="bg-slate-900/80 text-slate-300">
+                                    <tr>
+                                        <th className="border border-slate-700 px-4 py-3 font-medium rounded-tl-lg">ประเภทรถ</th>
+                                        <th className="border border-slate-700 px-4 py-3 font-medium text-right">ยอดจัด (บาท)</th>
+                                        <th className="border border-slate-700 px-4 py-3 font-medium text-right">ดอกเบี้ยรวม (บาท)</th>
+                                        <th className="border border-slate-700 px-4 py-3 font-medium text-right">ค่างวด/เดือน</th>
+                                        <th className="border border-slate-700 px-4 py-3 font-medium text-right rounded-tr-lg text-slate-200">รายจ่ายรวมเฉลี่ย/เดือน (ผ่อน+ใช้รถ)</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-700/50">
+                                    <tr className="hover:bg-slate-700/50 transition-colors">
+                                        <td className="border border-slate-700 px-4 py-3 font-medium text-white">
+                                            <span className="inline-block w-2.5 h-2.5 rounded-full bg-ice mr-2"></span>รถน้ำมัน (ICE)
+                                        </td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right">{formatMoney(costs.loan.ice.financeAmount)}</td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right text-slate-400">{formatMoney(costs.loan.ice.totalInterest)} <span className="text-xs">({iceInterestRate}%)</span></td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right font-medium text-white">{formatMoney(costs.loan.ice.monthlyInstallment)}</td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right font-bold text-orange-400 bg-orange-900/10">{formatMoney(costs.monthly.ice)}</td>
+                                    </tr>
+                                    <tr className="bg-slate-800/50 hover:bg-slate-700/50 transition-colors">
+                                        <td className="border border-slate-700 px-4 py-3 font-medium text-white">
+                                            <span className="inline-block w-2.5 h-2.5 rounded-full bg-hev mr-2"></span>รถไฮบริด (HEV)
+                                        </td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right">{formatMoney(costs.loan.hev.financeAmount)}</td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right text-slate-400">{formatMoney(costs.loan.hev.totalInterest)} <span className="text-xs">({hevInterestRate}%)</span></td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right font-medium text-white">{formatMoney(costs.loan.hev.monthlyInstallment)}</td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right font-bold text-emerald-400 bg-emerald-900/10">{formatMoney(costs.monthly.hev)}</td>
+                                    </tr>
+                                    <tr className="hover:bg-slate-700/50 transition-colors">
+                                        <td className="border border-slate-700 px-4 py-3 font-medium text-white">
+                                            <span className="inline-block w-2.5 h-2.5 rounded-full bg-ev mr-2"></span>รถไฟฟ้า (EV)
+                                        </td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right">{formatMoney(costs.loan.ev.financeAmount)}</td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right text-slate-400">{formatMoney(costs.loan.ev.totalInterest)} <span className="text-xs">({evInterestRate}%)</span></td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right font-medium text-white">{formatMoney(costs.loan.ev.monthlyInstallment)}</td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right font-bold text-blue-400 bg-blue-900/10">{formatMoney(costs.monthly.ev)}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <div className="mt-4 text-xs text-slate-400 space-y-1.5">
+                                <p><i className="fas fa-info-circle text-slate-500 mr-1"></i> <strong>ค่างวด/เดือน:</strong> คิดดอกเบี้ยแบบคงที่ (Flat Rate) ตามรูปแบบสินเชื่อรถยนต์ในไทย อิงจากเงินดาวน์ {downPaymentPct}% และระยะเวลา {loanTerm} ปี ({loanTerm * 12} งวด)</p>
+                                <p><i className="fas fa-info-circle text-slate-500 mr-1"></i> <strong>รายจ่ายรวมเฉลี่ย/เดือน:</strong> เป็นตัวเลขสรุปเพื่อให้คุณประเมิน <b>"กำลังจ่ายไหว"</b> (ค่างวด + ค่าชาร์จ/ค่าน้ำมัน + ค่าบำรุงรักษา/ประกัน/ภาษีเฉลี่ยรายเดือน)</p>
+                            </div>
+                        </div>
+
+                        {/* ตารางค่าใช้จ่ายรายปี สรุป */}
+                        <div className="mt-8 overflow-x-auto custom-scrollbar bg-slate-900/30 rounded-xl p-4 border border-slate-700/50">
+                            <h4 className="font-semibold text-slate-200 mb-4 border-l-4 border-purple-500 pl-3">สรุปโครงสร้างค่าใช้จ่ายรายปี (ไม่รวมพลังงาน)</h4>
+                            <table className="w-full text-sm text-left text-slate-300 border-collapse">
+                                <thead className="bg-slate-900/80 text-slate-300">
+                                    <tr>
+                                        <th className="border border-slate-700 px-4 py-3 font-medium">รายการ (บาท/ปี)</th>
+                                        <th className="border border-slate-700 px-4 py-3 font-medium text-right text-ice">รถน้ำมัน (ICE)</th>
+                                        <th className="border border-slate-700 px-4 py-3 font-medium text-right text-hev">รถไฮบริด (HEV)</th>
+                                        <th className="border border-slate-700 px-4 py-3 font-medium text-right text-ev">รถไฟฟ้า (EV)</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-700/50">
+                                    <tr className="hover:bg-slate-700/50 transition-colors">
+                                        <td className="border border-slate-700 px-4 py-3">ค่าบำรุงรักษาเช็คระยะ</td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right">{formatMoney(iceMaintenanceYearly)}</td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right">{formatMoney(hevMaintenanceYearly)}</td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right">{formatMoney(evMaintenanceYearly)}</td>
+                                    </tr>
+                                    <tr className="bg-slate-800/50 hover:bg-slate-700/50 transition-colors">
+                                        <td className="border border-slate-700 px-4 py-3">ค่าเบี้ยประกันภัย</td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right">{formatMoney(iceInsuranceYearly)}</td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right">{formatMoney(hevInsuranceYearly)}</td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right">{formatMoney(evInsuranceYearly)}</td>
+                                    </tr>
+                                    <tr className="hover:bg-slate-700/50 transition-colors">
+                                        <td className="border border-slate-700 px-4 py-3">ภาษีรถยนต์ประจำปี + พรบ.</td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right">{formatMoney(iceTaxYearly)}</td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right">{formatMoney(hevTaxYearly)}</td>
+                                        <td className="border border-slate-700 px-4 py-3 text-right">{formatMoney(evTaxYearly)}</td>
+                                    </tr>
+                                    <tr className="bg-slate-900 font-medium">
+                                        <td className="border border-slate-700 px-4 py-4 text-white">รวมค่าใช้จ่ายคงที่ต่อปี</td>
+                                        <td className="border border-slate-700 px-4 py-4 text-right text-white text-lg">{formatMoney(iceMaintenanceYearly + iceInsuranceYearly + iceTaxYearly)}</td>
+                                        <td className="border border-slate-700 px-4 py-4 text-right text-white text-lg">{formatMoney(hevMaintenanceYearly + hevInsuranceYearly + hevTaxYearly)}</td>
+                                        <td className="border border-slate-700 px-4 py-4 text-right text-white text-lg">{formatMoney(evMaintenanceYearly + evInsuranceYearly + evTaxYearly)}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                    </div>
+                </div>
+            );
+
+            return (
+                <div className="min-h-screen pb-12 font-sans selection:bg-blue-500/30">
+                    {/* Header */}
+                    <div className="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-50 shadow-sm">
+                        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="flex justify-between h-16 items-center">
+                                <div className="flex items-center text-xl font-bold text-white">
+                                    <i className="fas fa-car-battery text-blue-500 mr-3 text-2xl"></i>
+                                    <span>EV vs ICE vs HEV <span className="text-slate-400 font-light hidden sm:inline ml-1">Economic Calculator</span></span>
+                                </div>
+                            </div>
+                            
+                            {/* Tabs */}
+                            <div className="flex space-x-1 sm:space-x-8 -mb-px overflow-x-auto custom-scrollbar">
+                                {[
+                                    { id: 'calculator', label: 'ข้อมูลรถยนต์', icon: 'fa-calculator' },
+                                    { id: 'results', label: 'ผลลัพธ์', icon: 'fa-chart-pie' },
+                                    { id: 'reference', label: 'ข้อมูลอ้างอิง', icon: 'fa-table' }
+                                ].map(tab => (
+                                    <button
+                                        key={tab.id}
+                                        onClick={() => setActiveTab(tab.id)}
+                                        className={`whitespace-nowrap py-3 px-3 sm:px-4 border-b-2 font-medium text-sm transition-colors flex items-center ${
+                                            activeTab === tab.id
+                                                ? 'border-blue-500 text-blue-400'
+                                                : 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                                        }`}
+                                    >
+                                        <i className={`fas ${tab.icon} mr-2 ${activeTab === tab.id ? '' : 'opacity-70'}`}></i> {tab.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Main Content */}
+                    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 md:mt-8">
+                        {activeTab === 'calculator' && renderCalculator()}
+                        {activeTab === 'results' && renderResults()}
+                        {activeTab === 'reference' && renderReference()}
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
